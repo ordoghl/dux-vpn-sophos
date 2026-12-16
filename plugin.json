@@ -9,5 +9,5 @@
   "capabilities": ["dankbar-widget"],
   "component": "./OtpVpnWidget.qml",
   "permissions": ["settings_read", "settings_write"],
-  "requires_dms": ">=1.2.0"
+  "requires_dms": ">=2.1.0"
 }
