@@ -21,7 +21,7 @@ Clone the repository into the DMS plugins folder under the name `otpVpn`, then e
 
 ```sh
 cd ~/.config/DankMaterialShell/plugins
-git clone <repository URL> otpVpn
+git clone https://github.com/ordoghl/dux-vpn-sophos.git otpVpn
 dms ipc call plugins enable otpVpn
 ```
 
