@@ -6,6 +6,8 @@ NetworkManager can store the password, but then the code is missing; it can ask 
 
 The popout shows the connection state, username and VPN IP address, and has buttons to connect, disconnect and edit the saved settings.
 
+![The popout: connect view on the left, edit view on the right](docs/screenshot.png)
+
 ## Requirements
 
 - DankMaterialShell 2.1 or newer (tested on 2.1.2 with Quickshell 0.3.2 on niri)
@@ -84,6 +86,10 @@ nmcli connection modify "<name>" +vpn.data password-flags=2
 **"No saved password" although you saved one.** The keyring is probably locked. Unlock it (for example with Seahorse for gnome-keyring) and try again.
 
 **After editing the plugin files**, reload it with `dms ipc call plugins reload otpVpn`.
+
+## Credits
+
+Written by [Claude Code](https://claude.com/claude-code).
 
 ## License
 
