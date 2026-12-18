@@ -8,6 +8,8 @@ The popout shows the connection state, username and VPN IP address, and has butt
 
 ![The popout: connect view on the left, edit view on the right](docs/screenshot.png)
 
+![The plugin's page in DMS Settings with the Quick connect switch](docs/settings.png)
+
 ## Requirements
 
 - DankMaterialShell 2.1 or newer (tested on 2.1.2 with Quickshell 0.3.2 on niri)
