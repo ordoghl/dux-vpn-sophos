@@ -1,3 +1,7 @@
+# Unreleased
+
+- [OTHER] README shows a screenshot of the settings page
+
 # 1.3.0
 
 - [FEATURE] Settings page with a "Quick connect" switch (on by default); turned off, a click on the bar icon always opens the popout
