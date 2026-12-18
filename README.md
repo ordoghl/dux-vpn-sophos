@@ -8,7 +8,7 @@ The popout shows the connection state, username and VPN IP address, and has butt
 
 ![The popout: connect view on the left, edit view on the right](docs/screenshot.png)
 
-![The plugin's page in DMS Settings with the Quick connect switch](docs/settings.png)
+![The plugin's page in DMS Settings with its two switches](docs/settings.png)
 
 ## Requirements
 
@@ -95,6 +95,8 @@ The widget does all its work through `vpnctl.sh`, which you can also run yoursel
 ./vpnctl.sh settotp <uuid>                # reads the TOTP secret or otpauth:// link from stdin; an empty line deletes it
 ./vpnctl.sh totp <uuid>                   # prints the current code from the saved secret
 ./vpnctl.sh setuser <uuid> <username>
+./vpnctl.sh getsplit <uuid>               # 1 if only the server's networks go through the VPN, else 0
+./vpnctl.sh setsplit <uuid> 1|0           # change that; takes effect on the next connect
 echo 123456 | ./vpnctl.sh connect <uuid>
 echo | ./vpnctl.sh connect <uuid>         # generates the code from the saved TOTP secret
 ./vpnctl.sh disconnect <uuid>
@@ -104,6 +106,8 @@ echo | ./vpnctl.sh connect <uuid>         # generates the code from the saved TO
 ## Troubleshooting
 
 **Login fails with the right code.** Codes from authenticator apps change every 30 seconds, and the server may refuse a code that was already used once. Wait for the next one. With a saved TOTP secret, compare `./vpnctl.sh totp <uuid>` with the code in your authenticator app; if they differ, the secret is wrong or your clock is off (`timedatectl` shows whether it is synchronized). If it still fails, test the same connection by hand with `nmcli --ask connection up "<name>"` and type `password+code`. If that fails too, the problem is in the connection, not the plugin. `journalctl -u NetworkManager -f` shows what the OpenVPN client reports.
+
+**The internet stops working while the VPN is connected.** The server sends a default route, so all traffic goes into the tunnel, but it does not pass internet traffic on. Sophos firewalls are often set up this way. Turn on "Send only company traffic through the VPN" in DMS Settings → Plugins → OTP VPN and connect again. Then only the networks the server lists go through the tunnel, and names in the domains the server sends are still resolved by the company DNS. The switch sets `ipv4.never-default` and `ipv6.never-default` on the NetworkManager connection; nm-connection-editor shows it as "Use this connection only for resources on its network". Hosts the company did not list then go over your normal connection; ask your admin if one of them must go through the VPN.
 
 **Another password dialog appears.** NetworkManager gets the password from secret agents, and the shell or a keyring may run one besides `nmcli`. If a dialog from one of them opens on connect, set the connection to ask for the password every time instead of letting an agent store it:
 

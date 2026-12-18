@@ -14,6 +14,8 @@
 #   vpnctl.sh settotp <uuid>        stdin: TOTP secret or link, see totp.py (empty line deletes it)
 #   vpnctl.sh totp <uuid>           print the current code from the saved secret
 #   vpnctl.sh setuser <uuid> <user>
+#   vpnctl.sh getsplit <uuid>       1 if only the VPN's own networks go through it (never-default), else 0
+#   vpnctl.sh setsplit <uuid> 1|0   set that; takes effect on the next connect
 #   vpnctl.sh editor <uuid>         open nm-connection-editor for the connection
 
 set -euo pipefail
@@ -153,6 +155,24 @@ cmd_setuser() {
     nmcli connection modify uuid "$uuid" +vpn.data "username=$user"
 }
 
+cmd_getsplit() {
+    local v
+    v=$(nmcli -g ipv4.never-default connection show "$1" 2>/dev/null) || die "Connection not found"
+    [[ "$v" == yes ]] && echo 1 || echo 0
+}
+
+# Servers like Sophos may push a default route without passing internet traffic
+# on; never-default keeps the pushed company routes but not the default route.
+cmd_setsplit() {
+    local v
+    case "${2:-}" in
+        1) v=yes ;;
+        0) v=no ;;
+        *) die "usage: setsplit <uuid> 1|0" ;;
+    esac
+    nmcli connection modify uuid "$1" ipv4.never-default "$v" ipv6.never-default "$v"
+}
+
 cmd_editor() {
     setsid -f nm-connection-editor --edit "$1" >/dev/null 2>&1
 }
@@ -169,5 +189,7 @@ case "$cmd" in
     totp) need_uuid "${1:-}"; cmd_totp "$1" ;;
     setuser) need_uuid "${1:-}"; cmd_setuser "$1" "${2:-}" ;;
     editor) need_uuid "${1:-}"; cmd_editor "$1" ;;
-    *) die "usage: $0 list|info|connect|disconnect|setpass|settotp|totp|setuser|editor" ;;
+    getsplit) need_uuid "${1:-}"; cmd_getsplit "$1" ;;
+    setsplit) need_uuid "${1:-}"; cmd_setsplit "$1" "${2:-}" ;;
+    *) die "usage: $0 list|info|connect|disconnect|setpass|settotp|totp|setuser|getsplit|setsplit|editor" ;;
 esac
