@@ -1,3 +1,7 @@
+# 1.4.1
+
+- [OTHER] Changelog lists the README changes that shipped in 1.4.0
+
 # 1.4.0
 
 - [FEATURE] Settings switch "Send only company traffic through the VPN" for servers that push a default route but do not pass internet traffic on; it sets never-default on the NetworkManager connection
