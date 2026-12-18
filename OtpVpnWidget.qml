@@ -23,6 +23,7 @@ PluginComponent {
     property string remote: ""
     property string ipAddress: ""
     property bool hasPassword: false
+    property bool hasTotp: false
 
     property bool busy: false
     property string busyText: ""
@@ -69,6 +70,7 @@ PluginComponent {
             remote = "";
             ipAddress = "";
             hasPassword = false;
+            hasTotp = false;
             return;
         }
         if (infoProc.running) {
@@ -86,7 +88,7 @@ PluginComponent {
         stdout: StdioCollector {
             onStreamFinished: {
                 const f = text.replace(/\n$/, "").split("\t");
-                if (f.length < 6)
+                if (f.length < 7)
                     return;
                 root.vpnState = f[0] || "disconnected";
                 root.connName = f[1];
@@ -94,6 +96,7 @@ PluginComponent {
                 root.remote = f[3];
                 root.ipAddress = f[4];
                 root.hasPassword = f[5] === "1";
+                root.hasTotp = f[6] === "1";
             }
         }
         onExited: exitCode => {
@@ -219,8 +222,9 @@ PluginComponent {
     }
 
     function connectVpn(code) {
+        // Empty code: the helper generates it from the saved TOTP secret.
         const otp = (code || "").replace(/\s/g, "");
-        if (!otp) {
+        if (!otp && !hasTotp) {
             errorText = "Enter the 2FA code";
             return;
         }
@@ -231,7 +235,7 @@ PluginComponent {
         run(["disconnect", connUuid], "", "Disconnecting…", null);
     }
 
-    function saveEdit(uuid, user, password) {
+    function saveEdit(uuid, user, password, totpSecret) {
         if (!uuid) {
             errorText = "Pick a connection";
             return;
@@ -242,6 +246,8 @@ PluginComponent {
             run(["setuser", uuid, user], "", "Saving…", null);
         if (password)
             run(["setpass", uuid], password, "Saving…", null);
+        if (totpSecret)
+            run(["settotp", uuid], totpSecret, "Saving…", null);
         run(["info", uuid], "", "Saving…", () => {
             root.editing = false;
         });
@@ -249,6 +255,10 @@ PluginComponent {
 
     function forgetPassword() {
         run(["setpass", connUuid], "", "Saving…", null);
+    }
+
+    function forgetTotp() {
+        run(["settotp", connUuid], "", "Saving…", null);
     }
 
     function openEditor() {
@@ -396,8 +406,9 @@ PluginComponent {
                     DTextField {
                         id: otpField
                         width: parent.width
-                        labelText: "2FA code"
-                        placeholderText: "123456"
+                        labelText: root.hasTotp ? "2FA code (optional)" : "2FA code"
+                        placeholderText: root.hasTotp ? "Empty: generate from saved TOTP secret" : "123456"
+                        hidePlaceholderOnFocus: false
                         leftIconName: "pin"
                         enabled: !root.transitioning
                         onAccepted: {
@@ -411,7 +422,7 @@ PluginComponent {
                         text: "Connect"
                         iconName: "vpn_lock"
                         busy: root.busy
-                        enabled: !root.transitioning && otpField.text.length > 0
+                        enabled: !root.transitioning && (root.hasTotp || otpField.text.length > 0)
                         onClicked: {
                             root.connectVpn(otpField.text);
                             otpField.text = "";
@@ -455,6 +466,7 @@ PluginComponent {
                             pickedUuid = root.connUuid;
                             userField.text = root.userName;
                             passField.text = "";
+                            totpField.text = "";
                         }
                     }
 
@@ -488,10 +500,22 @@ PluginComponent {
                         onAccepted: saveButton.clicked()
                     }
 
+                    DTextField {
+                        id: totpField
+                        width: parent.width
+                        labelText: "TOTP secret (optional)"
+                        placeholderText: root.hasTotp ? "Saved, leave empty to keep" : "Base32 secret or otpauth:// link"
+                        leftIconName: "qr_code_2"
+                        echoMode: TextInput.Password
+                        showPasswordToggle: true
+                        enabled: !root.busy
+                        onAccepted: saveButton.clicked()
+                    }
+
                     StyledText {
                         width: parent.width
                         wrapMode: Text.WordWrap
-                        text: "Password goes to your keyring. Server, certificates and the rest stay in NetworkManager."
+                        text: "Password and TOTP secret go to your keyring. Server, certificates and the rest stay in NetworkManager. With a TOTP secret saved, the code is generated for you."
                         font.pixelSize: Theme.fontSizeSmall
                         color: Theme.surfaceVariantText
                     }
@@ -506,7 +530,7 @@ PluginComponent {
                             iconName: "save"
                             busy: root.busy
                             enabled: !root.busy && editPanel.pickedUuid !== ""
-                            onClicked: root.saveEdit(editPanel.pickedUuid, userField.text.trim(), passField.text)
+                            onClicked: root.saveEdit(editPanel.pickedUuid, userField.text.trim(), passField.text, totpField.text.trim())
                         }
 
                         DButton {
@@ -518,8 +542,15 @@ PluginComponent {
                             onClicked: root.openEditor()
                         }
 
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: Theme.spacingS
+                        visible: root.hasPassword || root.hasTotp
+
                         DButton {
-                            text: "Forget"
+                            text: "Forget password"
                             iconName: "key_off"
                             variant: "text"
                             danger: true
@@ -527,6 +558,17 @@ PluginComponent {
                             enabled: !root.busy
                             tooltipText: "Delete saved password from keyring"
                             onClicked: root.forgetPassword()
+                        }
+
+                        DButton {
+                            text: "Forget TOTP"
+                            iconName: "delete"
+                            variant: "text"
+                            danger: true
+                            visible: root.hasTotp
+                            enabled: !root.busy
+                            tooltipText: "Delete saved TOTP secret from keyring; you type the code again"
+                            onClicked: root.forgetTotp()
                         }
                     }
                 }

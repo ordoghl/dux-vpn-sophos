@@ -2,7 +2,7 @@
 
 A [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) bar widget for VPNs that want the 2FA code typed straight after the password, in the same password field. Sophos SSL VPN works this way, and so do some other OpenVPN setups with one-time passwords.
 
-NetworkManager can store the password, but then the code is missing; it can ask every time, but then you type the whole password with each login. This plugin keeps the password in your keyring and asks only for the code. When you connect, it sends `password + code` to NetworkManager as the password.
+NetworkManager can store the password, but then the code is missing; it can ask every time, but then you type the whole password with each login. This plugin keeps the password in your keyring and asks only for the code. If you also save the TOTP secret, it generates the code itself and you only press Connect. When you connect, it sends `password + code` to NetworkManager as the password.
 
 The popout shows the connection state, username and VPN IP address, and has buttons to connect, disconnect and edit the saved settings.
 
@@ -13,6 +13,7 @@ The popout shows the connection state, username and VPN IP address, and has butt
 - DankMaterialShell 2.1 or newer (tested on 2.1.2 with Quickshell 0.3.2 on niri)
 - NetworkManager with a VPN connection that already works when you type `password+code` by hand
 - `secret-tool` from libsecret
+- `python3`, only if you use the TOTP secret
 - A Secret Service keyring that is unlocked at login: gnome-keyring, KWallet with its Secret Service bridge, or KeePassXC with Secret Service turned on
 
 Set up the VPN connection itself first: import your `.ovpn` file with `nmcli connection import type openvpn file client.ovpn` or with `nm-connection-editor`. The plugin does not create connections.
@@ -35,28 +36,48 @@ Open the popout from the bar icon. The first time, it opens in edit mode:
 
 1. Pick the connection. If NetworkManager has only one VPN, it is already selected.
 2. Check the username.
-3. Type your password without the code and press Save.
+3. Type your password without the code.
+4. Optionally, paste the TOTP secret (see below).
+5. Press Save.
 
-After that, open the popout, type the code from your authenticator app and press Enter. The icon in the bar turns into a lock while connected.
+After that, open the popout, type the code from your authenticator app and press Enter. With a TOTP secret saved, leave the code field empty and press Enter or Connect; a code you type still takes precedence. The icon in the bar turns into a lock while connected.
 
-The pencil button opens the edit panel again. There you can switch connections, change the username, replace the password or delete it from the keyring ("Forget"). "Advanced" opens `nm-connection-editor` for the server address, certificates and the other settings.
+The pencil button opens the edit panel again. There you can switch connections, change the username, replace the password or the TOTP secret, or delete either from the keyring ("Forget password", "Forget TOTP"). "Advanced" opens `nm-connection-editor` for the server address, certificates and the other settings.
+
+## TOTP secret
+
+The secret is the value your authenticator app got from the QR code when you enrolled. The field accepts:
+
+- a base32 secret, for example `JBSWY3DPEHPK3PXP`; case, spaces and dashes do not matter. Base32 has no 0 or 8, so a typed 0 counts as the letter O and 8 as B. A 1 gives an error, because it could be I or L
+- a hex secret, for example `3132333435363738393031323334353637383930`, as Sophos shows for OTP tokens; write `hex:` in front if the plugin should not guess
+- the `otpauth://totp/...` link from the QR code, which can also set the number of digits, the period and the algorithm (SHA1, SHA256 or SHA512)
+- a Google Authenticator export link (`otpauth-migration://offline?data=...`) that contains only the VPN account; when exporting, select just that one
+
+Some VPN portals show the secret as text next to the QR code. Otherwise decode the QR image, for example with `zbarimg qr.png`. If the secret cannot produce a code, Save fails and the error says which character is wrong.
+
+When fewer than 5 seconds of the current code are left, the plugin waits for the next one before connecting, so the server does not get a code that expires on the way.
+
+Saving the TOTP secret on the same machine as the password turns the login into a single factor: anyone who can unlock your session has both. Check your company's policy before you use it. Without a saved secret, nothing changes and you type the code as before.
 
 ## Where your data goes
 
 | Data | Stored in |
 | --- | --- |
 | Password (without the code) | Keyring, as a Secret Service item with attributes `service=dms-otp-vpn` and `uuid=<connection UUID>` |
+| TOTP secret (optional) | Keyring, as a separate item with attributes `service=dms-otp-vpn-totp` and `uuid=<connection UUID>` |
 | Server, username, certificates and the rest of the connection | The NetworkManager connection, unchanged |
 | Selected connection UUID | DMS plugin settings (`plugin_settings.json`) |
 | 2FA code | Nowhere |
 
-The password and the code never appear on a command line, where other users could read them from `/proc`. The widget passes them to `vpnctl.sh` on stdin. To connect, the script writes `vpn.secrets.password:<password><code>` to a file with mode 0600 in `$XDG_RUNTIME_DIR`, runs `nmcli connection up ... passwd-file <file>`, and deletes the file when `nmcli` exits.
+The password, the TOTP secret and the code never appear on a command line, where other users could read them from `/proc`. The widget passes them to `vpnctl.sh` on stdin, and the script passes the TOTP secret to `python3` on stdin as well. To connect, the script writes `vpn.secrets.password:<password><code>` to a file with mode 0600 in `$XDG_RUNTIME_DIR`, runs `nmcli connection up ... passwd-file <file>`, and deletes the file when `nmcli` exits.
 
-To look at the stored item or delete it outside the plugin:
+To look at the stored items or delete them outside the plugin:
 
 ```sh
 secret-tool search service dms-otp-vpn
+secret-tool search service dms-otp-vpn-totp
 secret-tool clear service dms-otp-vpn uuid <connection UUID>
+secret-tool clear service dms-otp-vpn-totp uuid <connection UUID>
 ```
 
 ## Command-line helper
@@ -65,17 +86,20 @@ The widget does all its work through `vpnctl.sh`, which you can also run yoursel
 
 ```sh
 ./vpnctl.sh list                          # UUID and name of every VPN connection
-./vpnctl.sh info <uuid>                   # state, name, user, server, IP, password saved (1/0)
+./vpnctl.sh info <uuid>                   # state, name, user, server, IP, password saved, TOTP saved (1/0)
 ./vpnctl.sh setpass <uuid>                # reads the password from stdin; an empty line deletes it
+./vpnctl.sh settotp <uuid>                # reads the TOTP secret or otpauth:// link from stdin; an empty line deletes it
+./vpnctl.sh totp <uuid>                   # prints the current code from the saved secret
 ./vpnctl.sh setuser <uuid> <username>
 echo 123456 | ./vpnctl.sh connect <uuid>
+echo | ./vpnctl.sh connect <uuid>         # generates the code from the saved TOTP secret
 ./vpnctl.sh disconnect <uuid>
 ./vpnctl.sh editor <uuid>                 # opens nm-connection-editor
 ```
 
 ## Troubleshooting
 
-**Login fails with the right code.** Codes from authenticator apps change every 30 seconds, and the server may refuse a code that was already used once. Wait for the next one. If it still fails, test the same connection by hand with `nmcli --ask connection up "<name>"` and type `password+code`. If that fails too, the problem is in the connection, not the plugin. `journalctl -u NetworkManager -f` shows what the OpenVPN client reports.
+**Login fails with the right code.** Codes from authenticator apps change every 30 seconds, and the server may refuse a code that was already used once. Wait for the next one. With a saved TOTP secret, compare `./vpnctl.sh totp <uuid>` with the code in your authenticator app; if they differ, the secret is wrong or your clock is off (`timedatectl` shows whether it is synchronized). If it still fails, test the same connection by hand with `nmcli --ask connection up "<name>"` and type `password+code`. If that fails too, the problem is in the connection, not the plugin. `journalctl -u NetworkManager -f` shows what the OpenVPN client reports.
 
 **Another password dialog appears.** NetworkManager gets the password from secret agents, and the shell or a keyring may run one besides `nmcli`. If a dialog from one of them opens on connect, set the connection to ask for the password every time instead of letting an agent store it:
 

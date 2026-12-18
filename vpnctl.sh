@@ -7,16 +7,22 @@
 # through a 0600 file in $XDG_RUNTIME_DIR that is deleted on exit.
 #
 #   vpnctl.sh list                  uuid<TAB>name for every VPN connection
-#   vpnctl.sh info <uuid>           state<TAB>name<TAB>user<TAB>remote<TAB>ip<TAB>haspass
-#   vpnctl.sh connect <uuid>        stdin: 2FA code
+#   vpnctl.sh info <uuid>           state<TAB>name<TAB>user<TAB>remote<TAB>ip<TAB>haspass<TAB>hastotp
+#   vpnctl.sh connect <uuid>        stdin: 2FA code (empty: generate it from the saved TOTP secret)
 #   vpnctl.sh disconnect <uuid>
 #   vpnctl.sh setpass <uuid>        stdin: password (empty line deletes it)
+#   vpnctl.sh settotp <uuid>        stdin: TOTP secret or link, see totp.py (empty line deletes it)
+#   vpnctl.sh totp <uuid>           print the current code from the saved secret
 #   vpnctl.sh setuser <uuid> <user>
 #   vpnctl.sh editor <uuid>         open nm-connection-editor for the connection
 
 set -euo pipefail
 
 SERVICE="dms-otp-vpn"
+# Own service name: a lookup matches every item that has the given attributes,
+# so an item with service=dms-otp-vpn and one more attribute would be found by
+# the password lookup too.
+TOTP_SERVICE="dms-otp-vpn-totp"
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -26,6 +32,16 @@ need_uuid() {
 
 lookup_pass() {
     secret-tool lookup service "$SERVICE" uuid "$1" 2>/dev/null || true
+}
+
+lookup_totp() {
+    secret-tool lookup service "$TOTP_SERVICE" uuid "$1" 2>/dev/null || true
+}
+
+# Current TOTP code for the secret on stdin; see totp.py for the accepted formats.
+# Mode "fresh" waits for the next code when the current one has < 5 s left.
+totp_code() {
+    python3 -I "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/totp.py" "$1"
 }
 
 # Get one value out of vpn.data ("key = value, key = value, ...").
@@ -41,7 +57,7 @@ cmd_list() {
 }
 
 cmd_info() {
-    local uuid="$1" name data user remote state ip haspass
+    local uuid="$1" name data user remote state ip haspass hastotp
     name=$(nmcli -g connection.id connection show "$uuid" 2>/dev/null) || die "Connection not found"
     data=$(nmcli -g vpn.data connection show "$uuid" 2>/dev/null || true)
     user=$(vpn_data_value username "$data")
@@ -52,14 +68,20 @@ cmd_info() {
         ip=$(nmcli -g IP4.ADDRESS connection show "$uuid" 2>/dev/null | head -n1 | cut -d'|' -f1 | sed 's/ //g' || true)
     fi
     [[ -n "$(lookup_pass "$uuid")" ]] && haspass=1 || haspass=0
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${state:-disconnected}" "$name" "$user" "$remote" "$ip" "$haspass"
+    [[ -n "$(lookup_totp "$uuid")" ]] && hastotp=1 || hastotp=0
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${state:-disconnected}" "$name" "$user" "$remote" "$ip" "$haspass" "$hastotp"
 }
 
 cmd_connect() {
-    local uuid="$1" otp pass tmp out
+    local uuid="$1" otp pass secret tmp out
     IFS= read -r otp || true
     otp="${otp//[[:space:]]/}"
-    [[ -n "$otp" ]] || die "Enter the 2FA code"
+    if [[ -z "$otp" ]]; then
+        secret=$(lookup_totp "$uuid")
+        [[ -n "$secret" ]] || die "Enter the 2FA code"
+        otp=$(printf '%s' "$secret" | totp_code fresh) || die "Could not generate the 2FA code"
+        unset secret
+    fi
     pass=$(lookup_pass "$uuid")
     [[ -n "$pass" ]] || die "No saved password. Use Edit to save it."
 
@@ -90,6 +112,28 @@ cmd_setpass() {
     printf '%s' "$pass" | secret-tool store --label="OTP VPN: $name" service "$SERVICE" uuid "$uuid"
 }
 
+cmd_settotp() {
+    local uuid="$1" name secret
+    IFS= read -r secret || true
+    secret="${secret#"${secret%%[![:space:]]*}"}"
+    secret="${secret%"${secret##*[![:space:]]}"}"
+    if [[ -z "$secret" ]]; then
+        secret-tool clear service "$TOTP_SERVICE" uuid "$uuid" 2>/dev/null || true
+        return
+    fi
+    # Refuse to store something that cannot produce a code.
+    printf '%s' "$secret" | totp_code check >/dev/null
+    name=$(nmcli -g connection.id connection show "$uuid" 2>/dev/null || echo "$uuid")
+    printf '%s' "$secret" | secret-tool store --label="OTP VPN TOTP: $name" service "$TOTP_SERVICE" uuid "$uuid"
+}
+
+cmd_totp() {
+    local secret
+    secret=$(lookup_totp "$1")
+    [[ -n "$secret" ]] || die "No saved TOTP secret"
+    printf '%s' "$secret" | totp_code check
+}
+
 cmd_setuser() {
     local uuid="$1" user="${2:-}"
     [[ -n "$user" ]] || die "Username is empty"
@@ -108,7 +152,9 @@ case "$cmd" in
     connect) need_uuid "${1:-}"; cmd_connect "$1" ;;
     disconnect) need_uuid "${1:-}"; cmd_disconnect "$1" ;;
     setpass) need_uuid "${1:-}"; cmd_setpass "$1" ;;
+    settotp) need_uuid "${1:-}"; cmd_settotp "$1" ;;
+    totp) need_uuid "${1:-}"; cmd_totp "$1" ;;
     setuser) need_uuid "${1:-}"; cmd_setuser "$1" "${2:-}" ;;
     editor) need_uuid "${1:-}"; cmd_editor "$1" ;;
-    *) die "usage: $0 list|info|connect|disconnect|setpass|setuser|editor" ;;
+    *) die "usage: $0 list|info|connect|disconnect|setpass|settotp|totp|setuser|editor" ;;
 esac
