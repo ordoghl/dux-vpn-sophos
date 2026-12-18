@@ -2,12 +2,13 @@
   "id": "otpVpn",
   "name": "OTP VPN",
   "description": "Connect a NetworkManager VPN that wants password + 2FA code in one field (Sophos and similar). Saves the password in the keyring and asks only for the code, or generates it from an optional TOTP secret.",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "author": "laci",
   "icon": "vpn_lock",
   "type": "widget",
   "capabilities": ["dankbar-widget"],
   "component": "./OtpVpnWidget.qml",
+  "settings": "./OtpVpnSettings.qml",
   "permissions": ["settings_read", "settings_write"],
   "requires_dms": ">=2.1.0"
 }

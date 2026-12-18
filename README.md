@@ -42,7 +42,7 @@ Open the popout from the bar icon. The first time, it opens in edit mode:
 
 After that, open the popout, type the code from your authenticator app and press Enter. With a TOTP secret saved, leave the code field empty and press Enter or Connect; a code you type still takes precedence. The icon in the bar turns into a lock while connected.
 
-With a TOTP secret saved, a click on the bar icon connects right away, without the popout; a toast shows the error if the login fails. Right-click the icon to open the popout instead. While connected, or without a TOTP secret, a click opens the popout as usual.
+With a TOTP secret saved, a click on the bar icon connects right away, without the popout; a toast shows the error if the login fails. Right-click the icon to open the popout instead. While connected, or without a TOTP secret, a click opens the popout as usual. To have every click open the popout, turn off "Quick connect" in DMS Settings → Plugins → OTP VPN.
 
 The pencil button opens the edit panel again. There you can switch connections, change the username, replace the password or the TOTP secret, or delete either from the keyring ("Forget password", "Forget TOTP"). "Advanced" opens `nm-connection-editor` for the server address, certificates and the other settings.
 
@@ -110,6 +110,8 @@ nmcli connection modify "<name>" +vpn.data password-flags=2
 ```
 
 **"No saved password" although you saved one.** The keyring is probably locked. Unlock it (for example with Seahorse for gnome-keyring) and try again.
+
+**The settings page says "Failed to load settings"**, and the DMS log shows `File name case mismatch`. This happens when the plugin folder is a symlink whose name ends like the target folder's name in different case, for example `plugins/otpVpn` pointing to `~/src/vpn`. Qt compares the link path and the real path from the end and takes `Vpn` and `vpn` for a case error. Rename the link (the name does not matter, DMS reads the plugin ID from `plugin.json`) or the folder, then run `dms ipc call plugin-scan rescan otpVpn`.
 
 **After editing the plugin files**, reload it with `dms ipc call plugins reload otpVpn`.
 

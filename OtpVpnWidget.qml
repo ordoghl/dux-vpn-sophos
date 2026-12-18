@@ -35,7 +35,8 @@ PluginComponent {
     readonly property bool connected: vpnState === "activated"
     readonly property bool transitioning: busy || vpnState === "activating" || vpnState === "deactivating"
     // Nothing to ask for: a click on the bar icon connects without the popout.
-    readonly property bool quickConnectReady: configured && hasTotp && !connected && !transitioning
+    readonly property bool quickConnectEnabled: pluginData.quickConnect !== false
+    readonly property bool quickConnectReady: quickConnectEnabled && configured && hasTotp && !connected && !transitioning
 
     readonly property string stateLabel: {
         if (busy && busyText)

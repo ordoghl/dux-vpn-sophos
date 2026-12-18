@@ -1,3 +1,7 @@
+# 1.3.0
+
+- [FEATURE] Settings page with a "Quick connect" switch (on by default); turned off, a click on the bar icon always opens the popout
+
 # 1.2.1
 
 - [BUGFIX] Fix every connect reporting "VPN connection failed" although the VPN came up: the helper's exit handler used a variable that no longer existed and aborted the script
