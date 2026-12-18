@@ -26,6 +26,18 @@ TOTP_SERVICE="dms-otp-vpn-totp"
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
+# The file holding password+code for nmcli. Global, so the EXIT trap still sees
+# it after cmd_connect returns (a local would be unset there and trip set -u).
+PASSFILE=""
+remove_passfile() {
+    if [[ -n "$PASSFILE" ]]; then
+        rm -f -- "$PASSFILE"
+        PASSFILE=""
+    fi
+}
+trap remove_passfile EXIT
+trap 'exit 130' INT TERM HUP
+
 need_uuid() {
     [[ "${1:-}" =~ ^[0-9a-fA-F-]{36}$ ]] || die "No VPN connection selected"
 }
@@ -73,7 +85,7 @@ cmd_info() {
 }
 
 cmd_connect() {
-    local uuid="$1" otp pass secret tmp out
+    local uuid="$1" otp pass secret out rc=0
     IFS= read -r otp || true
     otp="${otp//[[:space:]]/}"
     if [[ -z "$otp" ]]; then
@@ -86,12 +98,13 @@ cmd_connect() {
     [[ -n "$pass" ]] || die "No saved password. Use Edit to save it."
 
     umask 077
-    tmp=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/otp-vpn.XXXXXX")
-    trap 'rm -f "$tmp"' EXIT
-    printf 'vpn.secrets.password:%s%s\n' "$pass" "$otp" >"$tmp"
+    PASSFILE=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/otp-vpn.XXXXXX")
+    printf 'vpn.secrets.password:%s%s\n' "$pass" "$otp" >"$PASSFILE"
     unset pass otp
 
-    if ! out=$(nmcli --wait 90 connection up uuid "$uuid" passwd-file "$tmp" 2>&1); then
+    out=$(nmcli --wait 90 connection up uuid "$uuid" passwd-file "$PASSFILE" 2>&1) || rc=$?
+    remove_passfile
+    if ((rc != 0)); then
         # nmcli prints a long hint about journalctl; keep the useful first line.
         die "$(printf '%s\n' "$out" | grep -m1 -E 'Error|error' || printf '%s' "$out" | head -n1)"
     fi
