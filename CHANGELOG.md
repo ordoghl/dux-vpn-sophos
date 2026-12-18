@@ -1,4 +1,4 @@
-# Unreleased
+# 1.3.1
 
 - [OTHER] README shows a screenshot of the settings page
 
