@@ -42,6 +42,8 @@ Open the popout from the bar icon. The first time, it opens in edit mode:
 
 After that, open the popout, type the code from your authenticator app and press Enter. With a TOTP secret saved, leave the code field empty and press Enter or Connect; a code you type still takes precedence. The icon in the bar turns into a lock while connected.
 
+With a TOTP secret saved, a click on the bar icon connects right away, without the popout; a toast shows the error if the login fails. Right-click the icon to open the popout instead. While connected, or without a TOTP secret, a click opens the popout as usual.
+
 The pencil button opens the edit panel again. There you can switch connections, change the username, replace the password or the TOTP secret, or delete either from the keyring ("Forget password", "Forget TOTP"). "Advanced" opens `nm-connection-editor` for the server address, certificates and the other settings.
 
 ## TOTP secret

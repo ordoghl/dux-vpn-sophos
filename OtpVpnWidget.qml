@@ -34,6 +34,8 @@ PluginComponent {
     readonly property bool configured: connUuid !== "" && hasPassword
     readonly property bool connected: vpnState === "activated"
     readonly property bool transitioning: busy || vpnState === "activating" || vpnState === "deactivating"
+    // Nothing to ask for: a click on the bar icon connects without the popout.
+    readonly property bool quickConnectReady: configured && hasTotp && !connected && !transitioning
 
     readonly property string stateLabel: {
         if (busy && busyText)
@@ -207,6 +209,9 @@ PluginComponent {
             if (exitCode !== 0) {
                 root.errorText = err || ("Failed (exit " + exitCode + ")");
                 root._queue = [];
+                // Started from the bar icon: nobody is looking at the popout.
+                if (!root.popoutOpen)
+                    ToastService.showError(job && job.args[0] === "connect" ? "VPN connection failed" : "VPN action failed", root.errorText);
             } else if (job && job.onDone) {
                 job.onDone();
             }
@@ -266,6 +271,16 @@ PluginComponent {
     }
 
     // ---- bar pill --------------------------------------------------------------
+
+    // DMS reads pillClickAction at click time: a function replaces the popout,
+    // null keeps it. Right click sets _forcePopout so the popout still opens.
+    property bool _forcePopout: false
+    pillClickAction: quickConnectReady && !_forcePopout ? (() => root.connectVpn("")) : null
+    pillRightClickAction: () => {
+        root._forcePopout = true;
+        root.triggerPopout();
+        root._forcePopout = false;
+    }
 
     horizontalBarPill: Component {
         Row {
