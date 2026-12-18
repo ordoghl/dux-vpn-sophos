@@ -2,6 +2,8 @@
 
 - [FEATURE] Settings switch "Send only company traffic through the VPN" for servers that push a default route but do not pass internet traffic on; it sets never-default on the NetworkManager connection
 - [FEATURE] `vpnctl.sh getsplit` and `setsplit` to read and change that setting from the shell
+- [OTHER] README troubleshooting entry for losing the internet while connected
+- [OTHER] README settings screenshot shows the new switch
 
 # 1.3.1
 
